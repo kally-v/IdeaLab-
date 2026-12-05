@@ -1,0 +1,17 @@
+{
+  "name": "IdeaLab",
+  "short_name": "IdeaLab",
+  "start_url": "./",
+  "display": "standalone",
+  "background_color": "#f7f5fb",
+  "theme_color": "#8b75c9",
+  "description": "Think together. Learn together. Grow together.",
+  "icons": [
+    {
+      "src": "icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

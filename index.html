@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#8b75c9">
+  <meta name="description" content="IdeaLab — think together, learn together, grow together.">
+  <title>IdeaLab</title>
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div id="toast" class="toast" role="status"></div>
+  <main id="authView" class="auth-wrap">
+    <section class="auth-card">
+      <div class="brand-mark">✳</div>
+      <p class="eyebrow">YOUR SHARED ACADEMIC SPACE</p>
+      <h1>IdeaLab<span>.</span></h1>
+      <p class="muted auth-sub">Think together. Learn together. Grow together.</p>
+      <div class="tabs">
+        <button class="tab active" data-auth-tab="signin">Sign in</button>
+        <button class="tab" data-auth-tab="signup">Create account</button>
+      </div>
+      <form id="authForm">
+        <label id="nameLabel" class="hidden">Your name<input id="fullName" autocomplete="name" placeholder="e.g. Hika"></label>
+        <label>Email address<input id="email" type="email" autocomplete="email" required placeholder="you@example.com"></label>
+        <label>Password<input id="password" type="password" autocomplete="current-password" minlength="8" required placeholder="At least 8 characters"></label>
+        <button class="primary full" id="authSubmit" type="submit">Sign in</button>
+      </form>
+      <p class="tiny muted">Your account is personal. Group information is shared according to your role.</p>
+      <p id="authMessage" class="form-message"></p>
+    </section>
+  </main>
+
+  <div id="appView" class="app-shell hidden">
+    <aside class="sidebar">
+      <a class="brand" href="#"><span class="brand-mark small">✳</span><span>IdeaLab<small>STUDY TOGETHER</small></span></a>
+      <div class="side-label">WORKSPACE</div>
+      <nav id="mainNav">
+        <button class="nav-item active" data-page="dashboard"><span>⌂</span> Dashboard</button>
+        <button class="nav-item" data-page="schedule"><span>▦</span> Study schedule</button>
+        <button class="nav-item" data-page="teaching"><span>✧</span> Peer teaching</button>
+        <button class="nav-item" data-page="tracker"><span>◷</span> Study tracker</button>
+        <button class="nav-item" data-page="members"><span>♧</span> Members</button>
+        <button class="nav-item" data-page="resources"><span>▤</span> Resources</button>
+        <button class="nav-item" data-page="discussion"><span>☏</span> Discussion</button>
+        <button class="nav-item" data-page="statistics"><span>↗</span> Statistics</button>
+      </nav>
+      <div class="sidebar-bottom">
+        <div class="user-mini"><div class="avatar" id="sideAvatar">?</div><div><strong id="sideName">Member</strong><small id="sideRole">MEMBER</small></div></div>
+        <button class="nav-item" data-page="settings"><span>⚙</span> Settings</button>
+        <button id="signOut" class="nav-item signout"><span>↪</span> Sign out</button>
+      </div>
+    </aside>
+
+    <section class="main-area">
+      <header class="topbar">
+        <button id="mobileMenu" class="icon-btn" aria-label="Open menu">☰</button>
+        <div><p class="eyebrow" id="todayLabel">YOUR GROUP WORKSPACE</p><h2 id="pageTitle">Dashboard</h2></div>
+        <div class="top-actions"><span class="sync-pill" id="connectionState">Connecting…</span><div class="avatar" id="topAvatar">?</div></div>
+      </header>
+      <div id="pageContent" class="content"></div>
+      <footer>IdeaLab <span>·</span> Think together. Learn together.</footer>
+    </section>
+  </div>
+
+  <dialog id="modal">
+    <form method="dialog" class="modal-head"><h3 id="modalTitle">Add item</h3><button class="icon-btn" aria-label="Close">×</button></form>
+    <div id="modalBody" class="modal-body"></div>
+  </dialog>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="config.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
