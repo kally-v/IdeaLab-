@@ -17,7 +17,7 @@ function showAuth(){ $("#authView").classList.remove("hidden");$("#appView").cla
 function showApp(){ $("#authView").classList.add("hidden");$("#appView").classList.remove("hidden"); }
 function closeMobileNav(){const side=$("#sidebar");side?.classList.remove("open");$("#navBackdrop")?.classList.remove("show");$("#mobileMenu")?.setAttribute("aria-expanded","false");}
 function openMobileNav(){const side=$("#sidebar");side?.classList.add("open");$("#navBackdrop")?.classList.add("show");$("#mobileMenu")?.setAttribute("aria-expanded","true");}
-function setPage(p){page=p;const search=$("#globalSearch");if(search){search.value="";search.classList.remove("show");search.setAttribute("aria-hidden","true");applyPageSearch("");}$("#searchToggle")?.setAttribute("aria-expanded","false");$$ ("[data-page]").forEach(b=>b.classList.toggle("active",b.dataset.page===p));$("#accountMenu")?.classList.remove("show");$("#accountButton")?.setAttribute("aria-expanded","false");$("#pageTitle").textContent=({dashboard:"Dashboard",schedule:"Study schedule",teaching:"Peer teaching",tracker:"Study tracker",members:"Members",resources:"Resources",discussion:"Discussion",statistics:"Statistics",settings:"Settings"})[p]||"IdeaLab";closeMobileNav();render();}
+function setPage(p){page=p;const search=$("#globalSearch");if(search){search.value="";search.classList.remove("show");search.setAttribute("aria-hidden","true");applyPageSearch("");}$("#searchToggle")?.setAttribute("aria-expanded","false");$$ ("[data-page]").forEach(b=>b.classList.toggle("active",b.dataset.page===p));$("#accountMenu")?.classList.remove("show");$("#accountButton")?.setAttribute("aria-expanded","false");$("#pageTitle").textContent=({dashboard:"Dashboard",schedule:"Study schedule",teaching:"Peer teaching",tracker:"Study tracker",members:"Members",resources:"Resources",discussion:"Academic Q&A",statistics:"Statistics",settings:"Settings"})[p]||"IdeaLab";closeMobileNav();render();}
 function setTheme(theme){currentTheme=["light","dark","lavender","sage","baby-blue","dusty-rose","cream"].includes(theme)?theme:"light";document.documentElement.dataset.theme=currentTheme;localStorage.setItem("idealab-theme",currentTheme);const select=$("#themeSelect");if(select)select.value=currentTheme;}
 function isAdmin(){return profile?.role==="admin"||profile?.role==="owner"}
 function today(){return new Date().toISOString().slice(0,10)}
@@ -25,7 +25,7 @@ function startWeek(){let d=new Date();d.setDate(d.getDate()-((d.getDay()+6)%7));
 async function load(table, query){if(!db)return [];let q=db.from(table).select(query||"*");const {data,error}=await q;if(error)throw error;return data||[]}
 async function getData(){
   if(!db)return;
-  const tables=["profiles","subjects","study_plans","presentation_sessions","study_sessions","resources","announcements","chat_messages","questions","answers"];
+  const tables=["profiles","subjects","study_plans","presentation_sessions","study_sessions","resources","announcements","questions","answers"];
   const results=await Promise.all(tables.map(async t=>[t,await load(t)]));
   cache=Object.fromEntries(results);
   // Realtime subscription keeps other members' pages fresh.
@@ -128,9 +128,8 @@ function renderResources(){
 }
 
 function renderDiscussion(){
- const messages=(cache.chat_messages||[]).sort((a,b)=>a.created_at.localeCompare(b.created_at)).slice(-100);
  const qs=(cache.questions||[]).sort((a,b)=>b.created_at.localeCompare(a.created_at));
- return `${pageIntro("Discussion","Chat with your group or ask an academic question.")}<div class="grid two discussion-layout"><section class="panel chat-panel"><div class="panel-head"><div><h3>IdeaLab group chat</h3></div><span class="tag">GROUP</span></div><div class="chat-scroll" id="chatMessages">${messages.map(m=>`<div class="chat-message ${m.user_id===user.id?"mine":"theirs"}"><div class="chat-message-top"><div class="chat-meta"><strong>${esc(memberName(m.user_id))}</strong><small>${new Date(m.created_at).toLocaleString()}</small></div>${m.user_id===user.id?`<div class="post-menu-wrap"><button class="post-menu-trigger" type="button" data-post-menu aria-label="Message options" aria-expanded="false">⋯</button><div class="post-menu" hidden><button class="post-delete" type="button" data-delete="chat_messages" data-id="${esc(m.id)}">Delete message</button></div></div>`:""}</div><div class="chat-bubble">${esc(m.message).replace(/\n/g,"<br>")}</div></div>`).join("")||empty("Start the conversation.")}</div><form id="chatForm" class="chat-compose"><textarea name="message" required maxlength="2000" rows="2" placeholder="Write a message…"></textarea><button class="primary" type="submit" aria-label="Send message">Send ➤</button></form></section><section class="panel qa-panel"><div class="panel-head"><div><h3>Academic Q&amp;A</h3></div><span class="tag">Q&amp;A</span></div><button class="secondary ask-question-btn" data-action="ask-question" type="button">＋ Ask a question</button>${qs.map(q=>`<article class="question"><div class="question-top"><div class="question-content"><strong>${esc(q.title)}</strong><p>${esc(q.body)}</p><small class="muted">Asked by ${esc(memberName(q.user_id))}</small></div>${q.user_id===user.id?`<div class="post-menu-wrap"><button class="post-menu-trigger" type="button" data-post-menu aria-label="Question options" aria-expanded="false">⋯</button><div class="post-menu" hidden><button class="post-delete" type="button" data-delete-question="${esc(q.id)}">Delete question</button></div></div>`:""}</div><div class="answers-list">${(cache.answers||[]).filter(a=>a.question_id===q.id).sort((a,b)=>a.created_at.localeCompare(b.created_at)).map(a=>`<div class="answer"><strong>${esc(memberName(a.user_id))}</strong><p>${esc(a.body)}</p></div>`).join("")}</div><div class="question-actions"><span class="muted">${(cache.answers||[]).filter(a=>a.question_id===q.id).length} answers</span><button class="small-btn answer-btn" data-answer="${q.id}" type="button">Answer</button></div></article>`).join("")||empty("No questions yet. Ask the first one!")}</section></div>`;
+ return `${pageIntro("Academic Q&amp;A")}<section class="panel qa-panel"><div class="panel-head"><div><h3>Academic Q&amp;A</h3></div><span class="tag">Q&amp;A</span></div><button class="secondary ask-question-btn" data-action="ask-question" type="button">＋ Ask a question</button>${qs.map(q=>`<article class="question"><div class="question-top"><div class="question-content"><strong>${esc(q.title)}</strong><p>${esc(q.body)}</p><small class="muted">Asked by ${esc(memberName(q.user_id))}</small></div>${q.user_id===user.id?`<div class="post-menu-wrap"><button class="post-menu-trigger" type="button" data-post-menu aria-label="Question options" aria-expanded="false">⋯</button><div class="post-menu" hidden><button class="post-delete" type="button" data-delete-question="${esc(q.id)}">Delete question</button></div></div>`:""}</div><div class="answers-list">${(cache.answers||[]).filter(a=>a.question_id===q.id).sort((a,b)=>a.created_at.localeCompare(b.created_at)).map(a=>`<div class="answer"><strong>${esc(memberName(a.user_id))}</strong><p>${esc(a.body)}</p></div>`).join("")}</div><div class="question-actions"><span class="muted">${(cache.answers||[]).filter(a=>a.question_id===q.id).length} answers</span><button class="small-btn answer-btn" data-answer="${q.id}" type="button">Answer</button></div></article>`).join("")||empty("No questions yet. Ask the first one!")}</section>`;
 }
 
 function renderStats(){
@@ -145,7 +144,7 @@ function renderSettings(){
 function applyPageSearch(value){
  const root=$("#pageContent");if(!root)return;
  const q=String(value||"").trim().toLowerCase();
- root.querySelectorAll(".table-wrap tbody tr,.list-row,.question,.message,.chat-message,.stat-card").forEach(el=>{
+ root.querySelectorAll(".table-wrap tbody tr,.list-row,.question,.message,.stat-card").forEach(el=>{
   el.hidden=!!q&&!el.textContent.toLowerCase().includes(q);
  });
 }
@@ -154,7 +153,6 @@ function render(){
  if(!user||!profile)return;
  const renderers={dashboard:renderDashboard,schedule:renderSchedule,teaching:renderTeaching,tracker:renderTracker,members:renderMembers,resources:renderResources,discussion:renderDiscussion,statistics:renderStats,settings:renderSettings};
  $("#pageContent").innerHTML=(renderers[page]||renderDashboard)();
- const chatScroll=$("#chatMessages");if(chatScroll)chatScroll.scrollTop=chatScroll.scrollHeight;
  $$('[data-page]').forEach(b=>b.classList.toggle('active',b.dataset.page===page));
  const search=$("#globalSearch");if(search){search.setAttribute("aria-hidden",String(!search.classList.contains("show")));applyPageSearch(search.value);}
  $("#sideName").textContent=profile.full_name;$("#sideRole").textContent=isAdmin()?"OWNER / ADMIN":"MEMBER";$("#sideAvatar").textContent=$("#topAvatar").textContent=initials(profile.full_name);
@@ -164,7 +162,6 @@ function render(){
  const searchToggle=$("#searchToggle"),searchInput=$("#globalSearch");
  if(searchToggle)searchToggle.onclick=()=>{const opening=!searchInput.classList.contains("show");searchInput.classList.toggle("show",opening);searchInput.setAttribute("aria-hidden",String(!opening));searchToggle.setAttribute("aria-expanded",String(opening));if(opening){searchInput.focus();}else{searchInput.value="";applyPageSearch("");}};
  if(searchInput)searchInput.oninput=e=>applyPageSearch(e.target.value);
- $("#chatForm")?.addEventListener("submit",async e=>{e.preventDefault();const form=e.currentTarget;const message=String(new FormData(form).get("message")||"").trim();const button=form.querySelector('button[type="submit"]');if(!message)return;if(button){button.disabled=true;button.textContent="Sending…";}try{await insert("chat_messages",{user_id:user.id,message});form.reset();await refresh();toast("Message sent");}catch(err){toast(err.message||"Message could not be sent");}finally{if(button){button.disabled=false;button.textContent="Send ➤";}}});
 }
 async function refresh(){try{await getData();render()}catch(e){toast(e.message||"Could not load group data")}}
 function modalForm(fields,submitText,callback){return {html:`<form>${fields}<button class="primary" type="submit" data-label="${submitText}">${submitText}</button></form>`,submit:callback}}
@@ -295,7 +292,7 @@ async function init(){
     user=session.user;
     (async()=>{try{const {data,error}=await db.from("profiles").select("*").eq("id",user.id).single();if(error)throw error;if(data?.status!=="active")throw new Error("Your account is awaiting owner approval or has been deactivated.");profile=data;showApp();await refresh();setPage("dashboard");}catch(e){await db.auth.signOut();user=null;profile=null;showAuth();setAuthMessage(e.message);}})();
   });
-  ["profiles","subjects","study_plans","presentation_sessions","study_sessions","resources","announcements","chat_messages","questions","answers"].forEach(t=>{
+  ["profiles","subjects","study_plans","presentation_sessions","study_sessions","resources","announcements","questions","answers"].forEach(t=>{
     db.channel("idealab-v2-"+t).on("postgres_changes",{event:"*",schema:"public",table:t},()=>{if(user)refresh()}).subscribe();
   });
 }
