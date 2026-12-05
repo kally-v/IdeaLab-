@@ -53,44 +53,55 @@ function openModal(title,html,onSubmit){
     if(form.dataset.saving==="1")return;
     form.dataset.saving="1";
     const submitButton=form.querySelector('button[type="submit"]');
-    if(submitButton){submitButton.disabled=true;submitButton.textContent="Saving…";}
+    const errorBox=form.querySelector("[data-form-error]");
+    if(submitButton){submitButton.disabled=true;submitButton.dataset.originalLabel=submitButton.textContent;submitButton.textContent="Saving…";}
+    if(errorBox){errorBox.textContent="";errorBox.classList.remove("show");}
     const data=Object.fromEntries(new FormData(form).entries());
     try{
-      if(typeof onSubmit!=="function")throw new Error("This form has no save action. Please reopen it and try again.");
+      if(typeof onSubmit!=="function")throw new Error("This form is missing its save action. Please reopen it.");
       await onSubmit(data);
       d.close();
       await refresh();
       toast("Saved successfully");
-    }catch(err){toast(err.message||"Could not save");}
-    finally{form.dataset.saving="0";if(submitButton){submitButton.disabled=false;submitButton.textContent=submitButton.dataset.label||submitButton.textContent.replace("Saving…","Save");}}
+    }catch(err){
+      const message=err?.message||"Could not save. Check your connection and try again.";
+      if(errorBox){errorBox.textContent=message;errorBox.classList.add("show");}
+      toast(message);
+    }finally{
+      form.dataset.saving="0";
+      if(submitButton){submitButton.disabled=false;submitButton.textContent=submitButton.dataset.originalLabel||"Save";}
+    }
   });
 }
+
 async function insert(table,data){const {error}=await db.from(table).insert(data);if(error)throw error}
 async function update(table,id,data){const {error}=await db.from(table).update(data).eq("id",id);if(error)throw error}
 async function remove(table,id){const {error}=await db.from(table).delete().eq("id",id);if(error)throw error}
 function canEditOwn(row){return isAdmin()||row.user_id===user.id}
 function renderDashboard(){
  const sessions=cache.study_sessions||[], plans=cache.study_plans||[], teachings=cache.presentation_sessions||[];
- const weekSessions=sessions.filter(x=>x.study_date>=startWeek());
+ const mine=sessions.filter(x=>x.user_id===user.id), myPlans=plans.filter(x=>x.user_id===user.id);
+ const weekSessions=mine.filter(x=>x.study_date>=startWeek());
  const total=weekSessions.reduce((a,x)=>a+Number(x.duration_minutes||0),0);
- const my=weekSessions.filter(x=>x.user_id===user.id).reduce((a,x)=>a+Number(x.duration_minutes||0),0);
- const todayPlans=plans.filter(x=>x.plan_date===today());
+ const todayPlans=myPlans.filter(x=>x.plan_date===today());
  const next=teachings.filter(x=>x.session_date>=today()).sort((a,b)=>a.session_date.localeCompare(b.session_date))[0];
  const recent=[...sessions].sort((a,b)=>b.created_at.localeCompare(a.created_at)).slice(0,5);
  return `<div class="welcome"><div><p class="eyebrow">WELCOME BACK</p><h3>Let's make today count, ${esc(profile.full_name.split(" ")[0])}.</h3><p>Your group's next small step starts here.</p></div><div class="welcome-art">✳</div></div>
- <div class="grid">${stat("YOUR STUDY THIS WEEK",minsLabel(my),"Your submitted study time")}${stat("GROUP STUDY THIS WEEK",minsLabel(total),"Combined member study time")}${stat("TODAY'S PLANNED TOPICS",todayPlans.length,String(todayPlans.length)+" topics on the group plan")}${stat("GROUP MEMBERS",(cache.profiles||[]).length,"Active member accounts")}</div>
+ <div class="grid">${stat("YOUR STUDY THIS WEEK",minsLabel(total),"Your submitted study time")}${stat("YOUR PLANS THIS WEEK",myPlans.filter(x=>x.plan_date>=startWeek()).length,"Only your private study plans")}${stat("TODAY'S PLAN",todayPlans.length,String(todayPlans.length)+" topics on your personal plan")}${stat("GROUP MEMBERS",(cache.profiles||[]).filter(x=>x.status==="active").length,"Active member accounts")}</div>
  <div class="grid two" style="margin-top:18px">
- <section class="panel"><div class="panel-head"><h3>Today's study plan</h3><span class="tag">${dateStr(today())}</span></div>${todayPlans.length?todayPlans.map(x=>`<div class="list-row"><div><strong>${esc(subjectName(x.subject_id))} · ${esc(x.topic)}</strong><small>${esc(x.unit||"")} ${x.notes?"· "+esc(x.notes):""}</small></div><span class="tag">${esc(x.status)}</span></div>`).join(""):empty("No topics planned for today yet.")}</section>
+ <section class="panel"><div class="panel-head"><h3>Today's study plan</h3><span class="tag">${dateStr(today())}</span></div>${todayPlans.length?todayPlans.map(x=>`<div class="list-row"><div><strong>${esc(subjectName(x.subject_id))} · ${esc(x.topic)}</strong><small>${esc(x.unit||"")} ${x.notes?"· "+esc(x.notes):""}</small></div><span class="tag">${esc(x.status)}</span></div>`).join(""):empty("No personal topics planned for today. Add one in your Study Schedule.")}</section>
  <section class="panel"><div class="panel-head"><h3>Next peer-teaching session</h3><span class="tag">TWO PRESENTERS</span></div>${next?`<div class="list-row"><div><strong>${dateStr(next.session_date)} · ${esc(next.topic)}</strong><small>${esc(subjectName(next.subject_id))}</small></div><div><strong>${esc(memberName(next.presenter_one))}</strong><small>${esc(memberName(next.presenter_two))}</small></div></div>`:empty("No upcoming teaching session scheduled.")}</section>
  </div>
- <div class="section-head"><div><h3>Recent study activity</h3><p>Shared updates from your group</p></div><button class="secondary" data-page="tracker">View tracker</button></div>
+ <div class="section-head"><div><h3>Recent group study activity</h3><p>Shared updates from your group</p></div><button class="secondary" data-page="tracker" type="button">View tracker</button></div>
  <section class="panel">${recent.length?recent.map(x=>`<div class="list-row"><div class="profile-box"><div class="avatar">${initials(memberName(x.user_id))}</div><div><strong>${esc(memberName(x.user_id))} studied ${esc(subjectName(x.subject_id))}</strong><small>${esc(x.topic)} · ${dateStr(x.study_date)}</small></div></div><span class="tag">${minsLabel(x.duration_minutes)}</span></div>`).join(""):empty("Study entries will appear here when members log a session.")}</section>`;
 }
+
 function renderSchedule(){
- const rows=(cache.study_plans||[]).sort((a,b)=>a.plan_date.localeCompare(b.plan_date));
- const html=rows.map(x=>`<tr><td>${dateStr(x.plan_date)}</td><td><strong>${esc(subjectName(x.subject_id))}</strong></td><td>${esc(x.topic)}</td><td>${esc(x.unit||"—")}</td><td><span class="tag">${esc(x.status)}</span></td><td>${isAdmin()?`<button class="small-btn delete" data-delete="study_plans" data-id="${x.id}">Delete</button>`:"—"}</td></tr>`).join("");
- return `${pageIntro("Group study schedule","The shared daily and weekly curriculum. Only the admin can change planned topics.","add-plan","Add topic")}${table(["Date","Subject","Topic / concept","Unit","Status",""],html)}`
+ const rows=(cache.study_plans||[]).filter(x=>x.user_id===user.id).sort((a,b)=>a.plan_date.localeCompare(b.plan_date));
+ const html=rows.map(x=>`<tr><td>${dateStr(x.plan_date)}</td><td><strong>${esc(subjectName(x.subject_id))}</strong></td><td>${esc(x.topic)}</td><td>${esc(x.unit||"—")}</td><td><span class="tag">${esc(x.status)}</span></td><td><button class="small-btn" data-edit-plan="${x.id}" type="button">Edit</button> <button class="small-btn delete" data-delete="study_plans" data-id="${x.id}" type="button">Delete</button></td></tr>`).join("");
+ return `${pageIntro("My study schedule","Your private plan. Other members cannot see your study schedule.","add-plan","Add to my plan")}${table(["Date","Subject","Topic / concept","Unit","Status",""],html)}`;
 }
+
 function renderTeaching(){
  const rows=(cache.presentation_sessions||[]).sort((a,b)=>a.session_date.localeCompare(b.session_date)).map(x=>`<tr><td>${dateStr(x.session_date)}</td><td><strong>${esc(subjectName(x.subject_id))}</strong><br>${esc(x.topic)}<small class="duration-note">${Number(x.duration_one_minutes||30)} minutes</small></td><td><strong>${esc(memberName(x.presenter_one))}</strong></td><td><strong>${esc(subjectName(x.subject_two_id))}</strong><br>${esc(x.topic_two||"Second topic not set")}<small class="duration-note">${Number(x.duration_two_minutes||30)} minutes</small></td><td><strong>${esc(memberName(x.presenter_two))}</strong></td><td><span class="tag">${esc(x.status)}</span></td><td>${isAdmin()?`<button class="small-btn" data-edit-teaching="${x.id}">Edit</button> <button class="small-btn delete" data-delete="presentation_sessions" data-id="${x.id}">Delete</button>`:"—"}</td></tr>`).join("");
  return `${pageIntro("Peer teaching","Two presenters cover different subjects and topics: 30 minutes each, on Monday, Tuesday and Thursday.",isAdmin()?"add-teaching":"","Schedule session")}${table(["Date","Presenter 1 · 30 min","Presenter 1","Presenter 2 · 30 min","Presenter 2","Status",""],rows)}<p class="muted-note">Each presenter teaches a separate subject and topic for 30 minutes. These are collaborative learning sessions, not formal speeches.</p>`;
@@ -101,18 +112,20 @@ function renderTracker(){
  return `${pageIntro("Study tracker","Log what you studied, then update its progress: planned, in progress or completed.","add-session","Log study session")}${table(["Member","Date","Subject","Topic","Duration","Progress","Notes",""],rows)}`;
 }
 function renderMembers(){
- const rows=(cache.profiles||[]).map(x=>`<tr><td><div class="profile-box"><div class="avatar">${initials(x.full_name)}</div><strong>${esc(x.full_name)}</strong></div></td><td><span class="tag">${x.role==="admin"?"OWNER / ADMIN":"MEMBER"}</span> ${x.status==="pending"?'<span class="tag">PENDING</span>':x.status==="inactive"?'<span class="tag">INACTIVE</span>':''}</td><td>${isAdmin()&&x.id!==user.id?(x.status==="active"?`<button class="small-btn delete" data-remove-member="${x.id}">Deactivate</button>`:`<button class="small-btn" data-activate-member="${x.id}">Activate</button>`):"—"}</td></tr>`).join("");
- return `${pageIntro("Members","Your IdeaLab community. Account invitations and removals are managed by the owner.")}${table(["Name","Email","Role",""],rows)}<p class="muted-note">To add a member, the owner shares the IdeaLab link. New sign-ups must be approved/assigned by the owner through the Supabase admin workflow described in the setup guide.</p>`;
+ const rows=(cache.profiles||[]).map(x=>`<tr><td><div class="profile-box"><div class="avatar">${initials(x.full_name)}</div><strong>${esc(x.full_name)}</strong></div></td><td>${esc(x.email||"—")}</td><td><span class="tag">${x.role==="admin"?"OWNER / ADMIN":"MEMBER"}</span> ${x.status==="pending"?'<span class="tag">PENDING</span>':x.status==="inactive"?'<span class="tag">INACTIVE</span>':''}</td><td>${isAdmin()&&x.id!==user.id?(x.status==="active"?`<button class="small-btn delete" data-remove-member="${x.id}" type="button">Deactivate</button>`:`<button class="small-btn" data-activate-member="${x.id}" type="button">Activate</button>`):"—"}</td></tr>`).join("");
+ return `${pageIntro("Members","Your IdeaLab community. Share the sign-up link to invite members; the owner approves new accounts.")}${table(["Name","Email","Role / status",""],rows)}<p class="muted-note">New members create their own account using the sign-up tab. The owner activates pending accounts in this member list.</p>`;
 }
 function renderResources(){
- const rows=(cache.resources||[]).map(x=>`<div class="list-row"><div><strong>${esc(x.title)}</strong><small>${esc(x.subject_id?subjectName(x.subject_id):"General")} · shared by ${esc(memberName(x.user_id))}</small>${x.description?`<small>${esc(x.description)}</small>`:""}</div><a class="small-btn" href="${esc(x.url)}" target="_blank" rel="noopener">Open ↗</a></div>`).join("");
- return `${pageIntro("Resource library","Share helpful notes, PDFs, past papers and learning links.","add-resource","Share resource")}<section class="panel">${rows||empty("No resources shared yet.")}</section>`;
+ const rows=(cache.resources||[]).map(x=>`<div class="list-row resource-row"><div class="resource-details"><strong>${esc(x.title)}</strong><small><span class="tag">${esc((x.resource_type||"link").replaceAll("_"," "))}</span> · ${esc(x.subject_id?subjectName(x.subject_id):"General")} · shared by ${esc(memberName(x.user_id))}</small>${x.description?`<small>${esc(x.description)}</small>`:""}</div><div class="resource-actions"><a class="small-btn" href="${esc(x.url)}" target="_blank" rel="noopener noreferrer">Open ↗</a>${canEditOwn(x)?`<button class="small-btn delete" data-delete="resources" data-id="${x.id}" type="button">Delete</button>`:""}</div></div>`).join("");
+ return `${pageIntro("Resource library","Share helpful notes, PDFs, past papers and learning links with the group.","add-resource","Share resource")}<section class="panel">${rows||empty("No resources shared yet. Be the first to share one!")}</section>`;
 }
+
 function renderDiscussion(){
- const messages=(cache.chat_messages||[]).sort((a,b)=>a.created_at.localeCompare(b.created_at)).slice(-80);
+ const messages=(cache.chat_messages||[]).sort((a,b)=>a.created_at.localeCompare(b.created_at)).slice(-100);
  const qs=(cache.questions||[]).sort((a,b)=>b.created_at.localeCompare(a.created_at));
- return `${pageIntro("Discussion","A space for quick group messages and focused academic questions.")}<div class="grid two"><section class="panel"><div class="panel-head"><h3>Group chat</h3><span class="tag">EVERYONE</span></div><div style="max-height:360px;overflow:auto">${messages.map(m=>`<div class="message"><strong>${esc(memberName(m.user_id))}</strong>${esc(m.message)}<small>${new Date(m.created_at).toLocaleString()}</small></div>`).join("")||empty("Start the conversation.")}</div><form id="chatForm"><label>Message<textarea name="message" required maxlength="2000" placeholder="Share an update with the group…"></textarea></label><button class="primary">Send message</button></form></section><section class="panel"><div class="panel-head"><h3>Academic Q&A</h3><span class="tag">LEARN TOGETHER</span></div><button class="secondary" data-action="ask-question">Ask a question</button>${qs.map(q=>`<div class="question"><strong>${esc(q.title)}</strong><p>${esc(q.body)}</p><small class="muted">Asked by ${esc(memberName(q.user_id))}</small>${(cache.answers||[]).filter(a=>a.question_id===q.id).map(a=>`<div class="answer"><strong>${esc(memberName(a.user_id))}</strong><br>${esc(a.body)}</div>`).join("")}<button class="small-btn" data-answer="${q.id}">Answer</button></div>`).join("")||empty("No questions yet. Ask the first one!")}</section></div>`;
+ return `${pageIntro("Discussion","Chat with your group or ask an academic question.")}<div class="grid two discussion-layout"><section class="panel chat-panel"><div class="panel-head"><div><h3>IdeaLab group chat</h3><small class="muted">Messages are visible to active members</small></div><span class="tag">GROUP</span></div><div class="chat-scroll" id="chatMessages">${messages.map(m=>`<div class="chat-message ${m.user_id===user.id?"mine":"theirs"}"><div class="chat-meta"><strong>${esc(memberName(m.user_id))}</strong><small>${new Date(m.created_at).toLocaleString()}</small></div><div class="chat-bubble">${esc(m.message).replace(/\n/g,"<br>")}</div></div>`).join("")||empty("Start the conversation.")}</div><form id="chatForm" class="chat-compose"><textarea name="message" required maxlength="2000" rows="2" placeholder="Write a message…"></textarea><button class="primary" type="submit" aria-label="Send message">Send ➤</button></form></section><section class="panel qa-panel"><div class="panel-head"><div><h3>Academic Q&amp;A</h3><small class="muted">Ask, explain, and learn together</small></div><span class="tag">Q&amp;A</span></div><button class="secondary ask-question-btn" data-action="ask-question" type="button">＋ Ask a question</button>${qs.map(q=>`<article class="question"><div class="question-content"><strong>${esc(q.title)}</strong><p>${esc(q.body)}</p><small class="muted">Asked by ${esc(memberName(q.user_id))}</small></div><div class="answers-list">${(cache.answers||[]).filter(a=>a.question_id===q.id).sort((a,b)=>a.created_at.localeCompare(b.created_at)).map(a=>`<div class="answer"><strong>${esc(memberName(a.user_id))}</strong><p>${esc(a.body)}</p></div>`).join("")}</div><div class="question-actions"><span class="muted">${(cache.answers||[]).filter(a=>a.question_id===q.id).length} answers</span><button class="small-btn answer-btn" data-answer="${q.id}" type="button">Answer</button></div></article>`).join("")||empty("No questions yet. Ask the first one!")}</section></div>`;
 }
+
 function renderStats(){
  const sessions=cache.study_sessions||[], totals={};sessions.forEach(x=>totals[x.user_id]=(totals[x.user_id]||0)+Number(x.duration_minutes||0));
  const rows=Object.entries(totals).sort((a,b)=>b[1]-a[1]).map(([id,n],i)=>`<tr><td>${i+1}</td><td><strong>${esc(memberName(id))}</strong></td><td>${minsLabel(n)}</td><td>${sessions.filter(x=>x.user_id===id).length}</td></tr>`).join("");
@@ -127,6 +140,7 @@ function render(){
  if(!user||!profile)return;
  const renderers={dashboard:renderDashboard,schedule:renderSchedule,teaching:renderTeaching,tracker:renderTracker,members:renderMembers,resources:renderResources,discussion:renderDiscussion,statistics:renderStats,settings:renderSettings};
  $("#pageContent").innerHTML=(renderers[page]||renderDashboard)();
+ const chatScroll=$("#chatMessages");if(chatScroll)chatScroll.scrollTop=chatScroll.scrollHeight;
  $$('[data-page]').forEach(b=>b.classList.toggle('active',b.dataset.page===page));
  const search=$("#globalSearch");if(search){search.value="";search.classList.remove("show");}
  $("#sideName").textContent=profile.full_name;$("#sideRole").textContent=isAdmin()?"OWNER / ADMIN":"MEMBER";$("#sideAvatar").textContent=$("#topAvatar").textContent=initials(profile.full_name);
@@ -134,15 +148,20 @@ function render(){
  $("#connectionState").textContent="● Connected";
  $("#themeToggle")?.addEventListener("click",()=>setTheme(currentTheme==="dark"?"light":"dark"));
  $("#searchToggle")?.addEventListener("click",()=>{const s=$("#globalSearch");s.classList.toggle("show");if(s.classList.contains("show"))s.focus();else{s.value="";s.dispatchEvent(new Event("input"));}});
- $("#globalSearch")?.addEventListener("input",e=>{const q=e.target.value.trim().toLowerCase();$("#pageContent").querySelectorAll(".table-wrap tbody tr,.list-row,.question,.message,.stat-card").forEach(el=>{el.hidden=!!q&&!el.textContent.toLowerCase().includes(q);});});
- $("#chatForm")?.addEventListener("submit",async e=>{e.preventDefault();const form=e.currentTarget;const message=String(new FormData(form).get("message")||"").trim();const button=form.querySelector("button[type=submit],button:not([type])");if(!message)return;if(button){button.disabled=true;button.textContent="Sending…";}try{await insert("chat_messages",{user_id:user.id,message});form.reset();await refresh();toast("Message sent");}catch(err){toast(err.message||"Message could not be sent");}finally{if(button){button.disabled=false;button.textContent="Send message";}}});
+ $("#globalSearch")?.addEventListener("input",e=>{const q=e.target.value.trim().toLowerCase();$("#pageContent").querySelectorAll(".table-wrap tbody tr,.list-row,.question,.message,.chat-message,.stat-card").forEach(el=>{el.hidden=!!q&&!el.textContent.toLowerCase().includes(q);});});
+ $("#chatForm")?.addEventListener("submit",async e=>{e.preventDefault();const form=e.currentTarget;const message=String(new FormData(form).get("message")||"").trim();const button=form.querySelector('button[type="submit"]');if(!message)return;if(button){button.disabled=true;button.textContent="Sending…";}try{await insert("chat_messages",{user_id:user.id,message});form.reset();await refresh();toast("Message sent");}catch(err){toast(err.message||"Message could not be sent");}finally{if(button){button.disabled=false;button.textContent="Send ➤";}}});
 }
 async function refresh(){try{await getData();render()}catch(e){toast(e.message||"Could not load group data")}}
 function modalForm(fields,submitText,callback){return {html:`<form>${fields}<button class="primary" type="submit" data-label="${submitText}">${submitText}</button></form>`,submit:callback}}
-function addPlan(){
- if(!isAdmin())return toast("Only the owner can edit the study schedule.");
- const formSpec=modalForm(`<div class="form-grid">${formField("Date","plan_date","date")}${formField("Subject","subject_id","select",{options:subjectOptions()})}${formField("Topic / concept","topic","text",{placeholder:"e.g. Circular motion"})}${formField("Unit (optional)","unit","text",{required:false})}${formField("Notes (optional)","notes","text",{required:false})}</div>`,"Add to schedule",d=>insert("study_plans",{...d,created_by:user.id,status:"planned"}));openModal("Add planned topic",formSpec.html,formSpec.submit);
+function addPlan(id){
+ const old=(cache.study_plans||[]).find(x=>x.id===id);
+ if(old&&old.user_id!==user.id)return toast("You can only edit your own private plan.");
+ const fields=`<div class="form-grid">${formField("Date","plan_date","date")}${formField("Subject","subject_id","select",{options:subjectOptions()})}${formField("Topic / concept","topic","text",{placeholder:"e.g. Circular motion"})}${formField("Unit (optional)","unit","text",{required:false})}${formField("Status","status","select",{options:[{value:"planned",label:"Planned"},{value:"in_progress",label:"In progress"},{value:"completed",label:"Completed"}]})}<label class="wide">Notes (optional)<textarea name="notes" maxlength="2000"></textarea></label></div><p class="form-error" data-form-error role="alert"></p>`;
+ const save=d=>old?update("study_plans",id,{...d,user_id:user.id}):insert("study_plans",{...d,user_id:user.id,status:d.status||"planned"});
+ const formSpec=modalForm(fields,old?"Save changes":"Save to my plan",save);openModal(old?"Edit my study plan":"Add to my private plan",formSpec.html,formSpec.submit);
+ const f=$("#modalBody form");if(old){Object.entries(old).forEach(([k,v])=>{if(f.elements[k])f.elements[k].value=v??""})}else{$("#modalBody [name=plan_date]").value=today()}
 }
+
 function addTeaching(id){
  if(!isAdmin())return toast("Only the owner can assign presenters.");
  const old=(cache.presentation_sessions||[]).find(x=>x.id===id);
@@ -155,17 +174,17 @@ function addSession(id){
  const old=(cache.study_sessions||[]).find(x=>x.id===id);
  if(old&&!canEditOwn(old))return toast("You can only edit your own study entries.");
  const fields=`<div class="form-grid">${formField("Study date","study_date","date")}${formField("Subject","subject_id","select",{options:subjectOptions()})}${formField("Topic studied","topic")}${formField("Duration (minutes)","duration_minutes","number",{min:1})}${formField("Progress","status","select",{options:[{value:"planned",label:"Planned"},{value:"in_progress",label:"In progress"},{value:"completed",label:"Completed"}]})}<label class="wide">Notes (optional)<textarea name="notes" maxlength="2000" placeholder="What did you learn?"></textarea></label></div>`;
- const formSpec=modalForm(fields,old?"Save changes":"Save study session",d=>old?update("study_sessions",id,{...d,duration_minutes:Number(d.duration_minutes)}):insert("study_sessions",{...d,user_id:user.id,duration_minutes:Number(d.duration_minutes),status:d.status||"planned"}));openModal(old?"Edit study session":"Log a study session",formSpec.html,formSpec.submit);
+ const formSpec=modalForm(fields+`<p class="form-error" data-form-error role="alert"></p>`,old?"Save changes":"Save study session",d=>{const minutes=Number(d.duration_minutes);if(!Number.isInteger(minutes)||minutes<1||minutes>1440)throw new Error("Duration must be a whole number from 1 to 1440 minutes.");if(!d.study_date||!d.subject_id||!d.topic.trim())throw new Error("Please complete the date, subject, and topic.");return old?update("study_sessions",id,{...d,duration_minutes:minutes}):insert("study_sessions",{...d,user_id:user.id,duration_minutes:minutes,status:d.status||"planned"});});openModal(old?"Edit study session":"Log a study session",formSpec.html,formSpec.submit);
  const f=$("#modalBody form");if(old){Object.entries(old).forEach(([k,v])=>{if(f.elements[k])f.elements[k].value=v??""})}else{$("#modalBody [name=study_date]").value=today()}
 }
 function addResource(){
- const formSpec=modalForm(`<div class="form-grid">${formField("Title","title")}${formField("Subject","subject_id","select",{required:false,options:[{value:"",label:"General"},...subjectOptions()]})}${formField("Resource URL","url","url",{placeholder:"https://…"})}<label class="wide">Description (optional)<textarea name="description"></textarea></label></div>`,"Share resource",d=>insert("resources",{...d,user_id:user.id,subject_id:d.subject_id||null}));openModal("Share a resource",formSpec.html,formSpec.submit);
+ const formSpec=modalForm(`<div class="form-grid">${formField("Title","title")}${formField("Resource type","resource_type","select",{options:[{value:"link",label:"Website / link"},{value:"pdf",label:"PDF / document"},{value:"video",label:"Video / lesson"},{value:"notes",label:"Notes"},{value:"past_paper",label:"Past paper"},{value:"other",label:"Other"}]})}${formField("Subject","subject_id","select",{required:false,options:[{value:"",label:"General"},...subjectOptions()]})}${formField("Resource URL","url","url",{placeholder:"https://…"})}<label class="wide">Description (optional)<textarea name="description" maxlength="2000"></textarea></label></div><p class="form-error" data-form-error role="alert"></p>`,"Share resource",d=>{let parsed;try{parsed=new URL(d.url)}catch{throw new Error("Enter a valid resource link.")}if(!["https:","http:"].includes(parsed.protocol))throw new Error("Resource links must start with http:// or https://.");if(!d.title.trim())throw new Error("Please add a resource title.");return insert("resources",{...d,url:parsed.href,user_id:user.id,subject_id:d.subject_id||null,resource_type:d.resource_type||"link"});});openModal("Share a resource",formSpec.html,formSpec.submit);
 }
 function askQuestion(){
- const formSpec=modalForm(`${formField("Question title","title")}<label>Details<textarea name="body" required></textarea></label>`,"Post question",d=>insert("questions",{...d,user_id:user.id}));openModal("Ask an academic question",formSpec.html,formSpec.submit);
+ const formSpec=modalForm(`${formField("Question title","title")}<label>Details<textarea name="body" required maxlength="4000"></textarea></label><p class="form-error" data-form-error role="alert"></p>`,"Post question",d=>{if(!d.title.trim()||!d.body.trim())throw new Error("Add both a question title and details.");return insert("questions",{...d,user_id:user.id});});openModal("Ask an academic question",formSpec.html,formSpec.submit);
 }
 function answerQuestion(id){
- const formSpec=modalForm(`<label>Your explanation<textarea name="body" required></textarea></label>`,"Post answer",d=>insert("answers",{...d,user_id:user.id,question_id:id}));openModal("Write an answer",formSpec.html,formSpec.submit);
+ const formSpec=modalForm(`<label>Your explanation<textarea name="body" required maxlength="4000" placeholder="Explain your answer…"></textarea></label><p class="form-error" data-form-error role="alert"></p>`,"Post answer",d=>{if(!d.body.trim())throw new Error("Write an explanation before posting.");return insert("answers",{...d,user_id:user.id,question_id:id});});openModal("Write an answer",formSpec.html,formSpec.submit);
 }
 document.addEventListener("change",async e=>{
  const status=e.target.closest("[data-status-session]");
@@ -178,7 +197,8 @@ document.addEventListener("click",async e=>{
  const nav=e.target.closest("[data-page]");if(nav){setPage(nav.dataset.page);return}
  const action=e.target.closest("[data-action]")?.dataset.action;
  if(action){if(action==="add-plan")addPlan();else if(action==="add-teaching")addTeaching();else if(action==="add-session")addSession();else if(action==="add-resource")addResource();else if(action==="ask-question")askQuestion();return;}
- const ans=e.target.closest("[data-answer]");if(ans)answerQuestion(ans.dataset.answer);
+ const editPlan=e.target.closest("[data-edit-plan]");if(editPlan){addPlan(editPlan.dataset.editPlan);return;}
+ const ans=e.target.closest("[data-answer]");if(ans){answerQuestion(ans.dataset.answer);return;}
  const editSession=e.target.closest("[data-edit-session]");if(editSession)addSession(editSession.dataset.editSession);
  const activate=e.target.closest("[data-activate-member]");if(activate&&isAdmin()){try{await update("profiles",activate.dataset.activateMember,{status:"active"});await refresh();toast("Member activated")}catch(err){toast(err.message)}}
  const del=e.target.closest("[data-delete]");if(del&&confirm("Delete this item?")){try{await remove(del.dataset.delete,del.dataset.id);await refresh();toast("Deleted")}catch(err){toast(err.message)}}
