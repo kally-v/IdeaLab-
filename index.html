@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <meta name="theme-color" content="#8b75c9">
+  <meta name="theme-color" content="#ffffff">
   <meta name="description" content="IdeaLab — think together, learn together, grow together.">
   <title>IdeaLab</title>
   <link rel="manifest" href="manifest.webmanifest">
@@ -35,7 +35,8 @@
   </main>
 
   <div id="appView" class="app-shell hidden">
-    <aside class="sidebar">
+    <button id="navBackdrop" class="nav-backdrop" aria-label="Close navigation" tabindex="-1"></button>
+    <aside class="sidebar" id="sidebar">
       <a class="brand" href="#"><span class="brand-mark small">✳</span><span>IdeaLab<small>STUDY TOGETHER</small></span></a>
       <div class="side-label">WORKSPACE</div>
       <nav id="mainNav">
@@ -47,7 +48,6 @@
         <button class="nav-item" data-page="resources"><span>▤</span> Resources</button>
         <button class="nav-item" data-page="discussion"><span>☏</span> Discussion</button>
         <button class="nav-item" data-page="statistics"><span>↗</span> Statistics</button>
-        <button class="nav-item mobile-settings" data-page="settings"><span>⚙</span> Settings</button>
       </nav>
       <div class="sidebar-bottom">
         <div class="user-mini"><div class="avatar" id="sideAvatar">?</div><div><strong id="sideName">Member</strong><small id="sideRole">MEMBER</small></div></div>
@@ -58,13 +58,31 @@
 
     <section class="main-area">
       <header class="topbar">
+        <div class="mobile-brand"><span>✳</span> IdeaLab</div>
         <button id="mobileMenu" class="icon-btn" aria-label="Open menu">☰</button>
         <div><p class="eyebrow" id="todayLabel">YOUR GROUP WORKSPACE</p><h2 id="pageTitle">Dashboard</h2></div>
-        <div class="top-actions"><span class="sync-pill" id="connectionState">Connecting…</span><div class="avatar" id="topAvatar">?</div></div>
+        <div class="top-actions"><button id="searchToggle" class="icon-btn search-toggle" aria-label="Search IdeaLab">⌕</button><input id="globalSearch" class="global-search" type="search" placeholder="Search this page…" aria-label="Search current page"><span class="sync-pill" id="connectionState">Connecting…</span><div class="avatar" id="topAvatar">?</div></div>
       </header>
+      <nav class="mobile-topic-nav" aria-label="More IdeaLab sections">
+        <button class="topic-chip" data-page="members"><span class="topic-icon" aria-hidden="true">♧</span>Members</button>
+        <button class="topic-chip" data-page="resources"><span class="topic-icon" aria-hidden="true">▤</span>Resources</button>
+        <button class="topic-chip" data-page="discussion"><span class="topic-icon" aria-hidden="true">☏</span>Discussion</button>
+        <button class="topic-chip" data-page="statistics"><span class="topic-icon" aria-hidden="true">▥</span>Statistics</button>
+      </nav>
       <div id="pageContent" class="content"></div>
       <footer>IdeaLab <span>·</span> Think together. Learn together.</footer>
     </section>
+    <nav class="mobile-bottom-nav" aria-label="Main navigation">
+      <button class="bottom-nav-item active" data-page="dashboard"><span class="bottom-icon">⌂</span><small>Home</small></button>
+      <button class="bottom-nav-item" data-page="schedule"><span class="bottom-icon">▦</span><small>Schedule</small></button>
+      <button class="bottom-nav-item" data-page="teaching"><span class="bottom-icon">✧</span><small>Teaching</small></button>
+      <button class="bottom-nav-item" data-page="tracker"><span class="bottom-icon">◷</span><small>Tracker</small></button>
+      <button class="bottom-nav-item" id="accountButton" aria-expanded="false" aria-controls="accountMenu"><span class="bottom-icon">◉</span><small>Account</small></button>
+    </nav>
+    <div id="accountMenu" class="account-menu">
+      <button data-page="settings"><span>⚙</span> Settings</button>
+      <button id="mobileSignOut"><span>↪</span> Sign out</button>
+    </div>
   </div>
 
   <dialog id="modal">

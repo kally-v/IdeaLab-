@@ -4,6 +4,8 @@ const configured = cfg.supabaseUrl && cfg.supabaseAnonKey &&
   !cfg.supabaseUrl.includes("YOUR_") && !cfg.supabaseAnonKey.includes("YOUR_");
 const db = configured && window.supabase ? window.supabase.createClient(cfg.supabaseUrl, cfg.supabaseAnonKey) : null;
 let user=null, profile=null, page="dashboard", authMode="signin", cache={};
+let currentTheme=localStorage.getItem("idealab-theme")==="dark"?"dark":"light";
+document.documentElement.dataset.theme=currentTheme;
 const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const initials=s=>(s||"?").trim().split(/\s+/).slice(0,2).map(x=>x[0]).join("").toUpperCase();
@@ -13,7 +15,10 @@ function toast(s){const t=$("#toast");t.textContent=s;t.classList.add("show");se
 function setAuthMessage(s){$("#authMessage").textContent=s||""}
 function showAuth(){ $("#authView").classList.remove("hidden");$("#appView").classList.add("hidden"); }
 function showApp(){ $("#authView").classList.add("hidden");$("#appView").classList.remove("hidden"); }
-function setPage(p){page=p;$$(".nav-item[data-page]").forEach(b=>b.classList.toggle("active",b.dataset.page===p));$("#pageTitle").textContent=({dashboard:"Dashboard",schedule:"Study schedule",teaching:"Peer teaching",tracker:"Study tracker",members:"Members",resources:"Resources",discussion:"Discussion",statistics:"Statistics",settings:"Settings"})[p]||"IdeaLab";$("#sidebar")?.classList.remove("open");render();}
+function closeMobileNav(){const side=$("#sidebar");side?.classList.remove("open");$("#navBackdrop")?.classList.remove("show");$("#mobileMenu")?.setAttribute("aria-expanded","false");}
+function openMobileNav(){const side=$("#sidebar");side?.classList.add("open");$("#navBackdrop")?.classList.add("show");$("#mobileMenu")?.setAttribute("aria-expanded","true");}
+function setPage(p){page=p;$$("[data-page]").forEach(b=>b.classList.toggle("active",b.dataset.page===p));$("#accountMenu")?.classList.remove("show");$("#accountButton")?.setAttribute("aria-expanded","false");$("#pageTitle").textContent=({dashboard:"Dashboard",schedule:"Study schedule",teaching:"Peer teaching",tracker:"Study tracker",members:"Members",resources:"Resources",discussion:"Discussion",statistics:"Statistics",settings:"Settings"})[p]||"IdeaLab";closeMobileNav();render();}
+function setTheme(theme){currentTheme=theme==="dark"?"dark":"light";document.documentElement.dataset.theme=currentTheme;localStorage.setItem("idealab-theme",currentTheme);const b=$("#themeToggle");if(b)b.textContent=currentTheme==="dark"?"Switch to light theme":"Switch to dark theme";}
 function isAdmin(){return profile?.role==="admin"}
 function today(){return new Date().toISOString().slice(0,10)}
 function startWeek(){let d=new Date();d.setDate(d.getDate()-((d.getDay()+6)%7));return d.toISOString().slice(0,10)}
@@ -87,12 +92,13 @@ function renderSchedule(){
  return `${pageIntro("Group study schedule","The shared daily and weekly curriculum. Only the admin can change planned topics.","add-plan","Add topic")}${table(["Date","Subject","Topic / concept","Unit","Status",""],html)}`
 }
 function renderTeaching(){
- const rows=(cache.presentation_sessions||[]).sort((a,b)=>a.session_date.localeCompare(b.session_date)).map(x=>`<tr><td>${dateStr(x.session_date)}</td><td><strong>${esc(subjectName(x.subject_id))}</strong><br>${esc(x.topic)}</td><td>${esc(memberName(x.presenter_one))}</td><td>${esc(memberName(x.presenter_two))}</td><td><span class="tag">${esc(x.status)}</span></td><td>${isAdmin()?`<button class="small-btn" data-edit-teaching="${x.id}">Edit</button> <button class="small-btn delete" data-delete="presentation_sessions" data-id="${x.id}">Delete</button>`:"—"}</td></tr>`).join("");
- return `${pageIntro("Peer teaching","Two members teach the group on Monday, Tuesday and Thursday. Assignments can rotate weekly.",isAdmin()?"add-teaching":"","Schedule session")}${table(["Date","Subject & concept","Presenter 1","Presenter 2","Status",""],rows)}<p class="muted-note">Peer teaching is a shared learning session, not a formal speech. Each presenter is responsible for helping the group understand their assigned concepts.</p>`;
+ const rows=(cache.presentation_sessions||[]).sort((a,b)=>a.session_date.localeCompare(b.session_date)).map(x=>`<tr><td>${dateStr(x.session_date)}</td><td><strong>${esc(subjectName(x.subject_id))}</strong><br>${esc(x.topic)}<small class="duration-note">${Number(x.duration_one_minutes||30)} minutes</small></td><td><strong>${esc(memberName(x.presenter_one))}</strong></td><td><strong>${esc(subjectName(x.subject_two_id))}</strong><br>${esc(x.topic_two||"Second topic not set")}<small class="duration-note">${Number(x.duration_two_minutes||30)} minutes</small></td><td><strong>${esc(memberName(x.presenter_two))}</strong></td><td><span class="tag">${esc(x.status)}</span></td><td>${isAdmin()?`<button class="small-btn" data-edit-teaching="${x.id}">Edit</button> <button class="small-btn delete" data-delete="presentation_sessions" data-id="${x.id}">Delete</button>`:"—"}</td></tr>`).join("");
+ return `${pageIntro("Peer teaching","Two presenters cover different subjects and topics: 30 minutes each, on Monday, Tuesday and Thursday.",isAdmin()?"add-teaching":"","Schedule session")}${table(["Date","Presenter 1 · 30 min","Presenter 1","Presenter 2 · 30 min","Presenter 2","Status",""],rows)}<p class="muted-note">Each presenter teaches a separate subject and topic for 30 minutes. These are collaborative learning sessions, not formal speeches.</p>`;
 }
 function renderTracker(){
- const rows=(cache.study_sessions||[]).sort((a,b)=>b.study_date.localeCompare(a.study_date)).map(x=>`<tr><td><strong>${esc(memberName(x.user_id))}</strong></td><td>${dateStr(x.study_date)}</td><td>${esc(subjectName(x.subject_id))}</td><td>${esc(x.topic)}</td><td>${minsLabel(x.duration_minutes)}</td><td>${esc(x.notes||"—")}</td><td>${canEditOwn(x)?`<button class="small-btn" data-edit-session="${x.id}">Edit</button> <button class="small-btn delete" data-delete="study_sessions" data-id="${x.id}">Delete</button>`:"—"}</td></tr>`).join("");
- return `${pageIntro("Study tracker","Log what you studied. Your entry is shared with all group members.","add-session","Log study session")}${table(["Member","Date","Subject","Topic","Duration","Notes",""],rows)}`;
+ const statusLabel={planned:"Planned",in_progress:"In progress",completed:"Completed"};
+ const rows=(cache.study_sessions||[]).sort((a,b)=>b.study_date.localeCompare(a.study_date)).map(x=>`<tr><td><strong>${esc(memberName(x.user_id))}</strong></td><td>${dateStr(x.study_date)}</td><td>${esc(subjectName(x.subject_id))}</td><td>${esc(x.topic)}</td><td>${minsLabel(x.duration_minutes)}</td><td><span class="status-control"><select aria-label="Study status" data-status-session="${x.id}" ${canEditOwn(x)?"":"disabled"}><option value="planned" ${(x.status||"planned")==="planned"?"selected":""}>Planned</option><option value="in_progress" ${x.status==="in_progress"?"selected":""}>In progress</option><option value="completed" ${x.status==="completed"?"selected":""}>Completed</option></select></span></td><td>${esc(x.notes||"—")}</td><td>${canEditOwn(x)?`<button class="small-btn" data-edit-session="${x.id}">Edit</button> <button class="small-btn delete" data-delete="study_sessions" data-id="${x.id}">Delete</button>`:"—"}</td></tr>`).join("");
+ return `${pageIntro("Study tracker","Log what you studied, then update its progress: planned, in progress or completed.","add-session","Log study session")}${table(["Member","Date","Subject","Topic","Duration","Progress","Notes",""],rows)}`;
 }
 function renderMembers(){
  const rows=(cache.profiles||[]).map(x=>`<tr><td><div class="profile-box"><div class="avatar">${initials(x.full_name)}</div><strong>${esc(x.full_name)}</strong></div></td><td><span class="tag">${x.role==="admin"?"OWNER / ADMIN":"MEMBER"}</span> ${x.status==="pending"?'<span class="tag">PENDING</span>':x.status==="inactive"?'<span class="tag">INACTIVE</span>':''}</td><td>${isAdmin()&&x.id!==user.id?(x.status==="active"?`<button class="small-btn delete" data-remove-member="${x.id}">Deactivate</button>`:`<button class="small-btn" data-activate-member="${x.id}">Activate</button>`):"—"}</td></tr>`).join("");
@@ -114,16 +120,21 @@ function renderStats(){
  return `${pageIntro("Group statistics","A snapshot of shared effort. Study time is one signal, not the whole story.")}<div class="grid">${stat("TOTAL STUDY TIME",minsLabel(sessions.reduce((a,x)=>a+Number(x.duration_minutes||0),0)),"All submitted sessions")}${stat("STUDY SESSIONS",sessions.length,"Across all members")}${stat("TEACHING SESSIONS",(cache.presentation_sessions||[]).filter(x=>x.status==="completed").length,"Marked completed")}${stat("SHARED RESOURCES",(cache.resources||[]).length,"In the group library")}</div><div class="section-head"><div><h3>Member activity</h3><p>Based on submitted study sessions</p></div></div>${table(["Rank","Member","Study time","Sessions"],rows)}<div class="panel"><h3>Subjects studied</h3>${Object.entries(bySub).map(([s,n])=>`<div class="list-row"><strong>${esc(s)}</strong><span class="tag">${minsLabel(n)}</span></div>`).join("")||empty("No study data yet.")}</div>`;
 }
 function renderSettings(){
- return `${pageIntro("Settings","Your account and application connection.")}<section class="panel"><div class="profile-box"><div class="avatar">${initials(profile.full_name)}</div><div><h3>${esc(profile.full_name)}</h3><p class="muted">${esc(user.email)} · ${isAdmin()?"Owner / Admin":"Member"}</p></div></div><p class="muted-note">To change your name, password, owner role, or group access, use the account and database setup instructions. Owner permissions are enforced by database policies, not just by hiding buttons.</p></section><section class="panel"><h3>Connection</h3><p class="muted-note">${configured?"Supabase project configuration detected.":"Supabase is not configured yet. Add your project URL and anon key to config.js, then run supabase.sql in the Supabase SQL Editor."}</p></section>`;
+ return `${pageIntro("Settings","Your account and application preferences.")}<section class="panel"><div class="profile-box"><div class="avatar">${initials(profile.full_name)}</div><div><h3>${esc(profile.full_name)}</h3><p class="muted">${esc(user.email)} · ${isAdmin()?"Owner / Admin":"Member"}</p></div></div><p class="muted-note">Account access and owner permissions are managed securely through Supabase.</p></section><section class="panel"><h3>Appearance</h3><p class="muted-note">Choose the look that feels comfortable.</p><button id="themeToggle" class="secondary">${currentTheme==="dark"?"Switch to light theme":"Switch to dark theme"}</button></section><section class="panel"><h3>Connection</h3><p class="muted-note">${configured?"Supabase project configuration detected.":"Supabase is not configured yet. Add your project URL and anon key to config.js."}</p></section>`;
 }
 function render(){
  if(!db){showAuth();$("#authMessage").textContent="Setup needed: add your Supabase project URL and anon key to config.js. See README.md.";return}
  if(!user||!profile)return;
  const renderers={dashboard:renderDashboard,schedule:renderSchedule,teaching:renderTeaching,tracker:renderTracker,members:renderMembers,resources:renderResources,discussion:renderDiscussion,statistics:renderStats,settings:renderSettings};
  $("#pageContent").innerHTML=(renderers[page]||renderDashboard)();
+ $$('[data-page]').forEach(b=>b.classList.toggle('active',b.dataset.page===page));
+ const search=$("#globalSearch");if(search){search.value="";search.classList.remove("show");}
  $("#sideName").textContent=profile.full_name;$("#sideRole").textContent=isAdmin()?"OWNER / ADMIN":"MEMBER";$("#sideAvatar").textContent=$("#topAvatar").textContent=initials(profile.full_name);
  $("#todayLabel").textContent=new Date().toLocaleDateString(undefined,{weekday:"long",month:"long",day:"numeric"}).toUpperCase();
  $("#connectionState").textContent="● Connected";
+ $("#themeToggle")?.addEventListener("click",()=>setTheme(currentTheme==="dark"?"light":"dark"));
+ $("#searchToggle")?.addEventListener("click",()=>{const s=$("#globalSearch");s.classList.toggle("show");if(s.classList.contains("show"))s.focus();else{s.value="";s.dispatchEvent(new Event("input"));}});
+ $("#globalSearch")?.addEventListener("input",e=>{const q=e.target.value.trim().toLowerCase();$("#pageContent").querySelectorAll(".table-wrap tbody tr,.list-row,.question,.message,.stat-card").forEach(el=>{el.hidden=!!q&&!el.textContent.toLowerCase().includes(q);});});
  $("#chatForm")?.addEventListener("submit",async e=>{e.preventDefault();const form=e.currentTarget;const message=String(new FormData(form).get("message")||"").trim();const button=form.querySelector("button[type=submit],button:not([type])");if(!message)return;if(button){button.disabled=true;button.textContent="Sending…";}try{await insert("chat_messages",{user_id:user.id,message});form.reset();await refresh();toast("Message sent");}catch(err){toast(err.message||"Message could not be sent");}finally{if(button){button.disabled=false;button.textContent="Send message";}}});
 }
 async function refresh(){try{await getData();render()}catch(e){toast(e.message||"Could not load group data")}}
@@ -135,15 +146,16 @@ function addPlan(){
 function addTeaching(id){
  if(!isAdmin())return toast("Only the owner can assign presenters.");
  const old=(cache.presentation_sessions||[]).find(x=>x.id===id);
- const fields=`<div class="form-grid">${formField("Date","session_date","date")}${formField("Subject","subject_id","select",{options:subjectOptions()})}${formField("Concept to teach","topic")}${formField("First presenter","presenter_one","select",{options:memberOptions()})}${formField("Second presenter","presenter_two","select",{options:memberOptions()})}${formField("Status","status","select",{options:[{value:"upcoming",label:"Upcoming"},{value:"completed",label:"Completed"},{value:"cancelled",label:"Cancelled"}]})}</div>`;
- const formSpec=modalForm(fields,"Save session",d=>old?update("presentation_sessions",id,d):insert("presentation_sessions",{...d,created_by:user.id}));openModal(old?"Edit teaching session":"Schedule peer teaching",formSpec.html,formSpec.submit);
- if(old){const f=$("#modalBody form");Object.entries(old).forEach(([k,v])=>{if(f.elements[k])f.elements[k].value=v||""})}
+ const fields=`<div class="form-grid">${formField("Date","session_date","date")}${formField("First presenter","presenter_one","select",{options:memberOptions()})}${formField("Subject for presenter 1","subject_id","select",{options:subjectOptions()})}${formField("Topic for presenter 1","topic","text",{placeholder:"First subject's topic"})}${formField("Second presenter","presenter_two","select",{options:memberOptions()})}${formField("Subject for presenter 2","subject_two_id","select",{options:subjectOptions()})}${formField("Topic for presenter 2","topic_two","text",{placeholder:"Second subject's topic"})}<p class="muted-note wide">Each presenter gets 30 minutes. Both durations are set automatically.</p>${formField("Status","status","select",{options:[{value:"upcoming",label:"Upcoming"},{value:"completed",label:"Completed"},{value:"cancelled",label:"Cancelled"}]})}</div>`;
+ const save=d=>{if(d.subject_id===d.subject_two_id)throw new Error("Choose two different subjects for the presenters.");const payload={...d,duration_one_minutes:30,duration_two_minutes:30};return old?update("presentation_sessions",id,payload):insert("presentation_sessions",{...payload,created_by:user.id});};
+ const formSpec=modalForm(fields,"Save session",save);openModal(old?"Edit teaching session":"Schedule peer teaching",formSpec.html,formSpec.submit);
+ if(old){const f=$("#modalBody form");const values={...old,subject_id:old.subject_id,topic:old.topic};Object.entries(values).forEach(([k,v])=>{if(f.elements[k])f.elements[k].value=v??""});}
 }
 function addSession(id){
  const old=(cache.study_sessions||[]).find(x=>x.id===id);
  if(old&&!canEditOwn(old))return toast("You can only edit your own study entries.");
- const fields=`<div class="form-grid">${formField("Study date","study_date","date")}${formField("Subject","subject_id","select",{options:subjectOptions()})}${formField("Topic studied","topic")}${formField("Duration (minutes)","duration_minutes","number",{min:1})}<label class="wide">Notes (optional)<textarea name="notes" maxlength="2000" placeholder="What did you learn?"></textarea></label></div>`;
- const formSpec=modalForm(fields,old?"Save changes":"Save study session",d=>old?update("study_sessions",id,{...d,duration_minutes:Number(d.duration_minutes)}):insert("study_sessions",{...d,user_id:user.id,duration_minutes:Number(d.duration_minutes)}));openModal(old?"Edit study session":"Log a study session",formSpec.html,formSpec.submit);
+ const fields=`<div class="form-grid">${formField("Study date","study_date","date")}${formField("Subject","subject_id","select",{options:subjectOptions()})}${formField("Topic studied","topic")}${formField("Duration (minutes)","duration_minutes","number",{min:1})}${formField("Progress","status","select",{options:[{value:"planned",label:"Planned"},{value:"in_progress",label:"In progress"},{value:"completed",label:"Completed"}]})}<label class="wide">Notes (optional)<textarea name="notes" maxlength="2000" placeholder="What did you learn?"></textarea></label></div>`;
+ const formSpec=modalForm(fields,old?"Save changes":"Save study session",d=>old?update("study_sessions",id,{...d,duration_minutes:Number(d.duration_minutes)}):insert("study_sessions",{...d,user_id:user.id,duration_minutes:Number(d.duration_minutes),status:d.status||"planned"}));openModal(old?"Edit study session":"Log a study session",formSpec.html,formSpec.submit);
  const f=$("#modalBody form");if(old){Object.entries(old).forEach(([k,v])=>{if(f.elements[k])f.elements[k].value=v??""})}else{$("#modalBody [name=study_date]").value=today()}
 }
 function addResource(){
@@ -155,7 +167,14 @@ function askQuestion(){
 function answerQuestion(id){
  const formSpec=modalForm(`<label>Your explanation<textarea name="body" required></textarea></label>`,"Post answer",d=>insert("answers",{...d,user_id:user.id,question_id:id}));openModal("Write an answer",formSpec.html,formSpec.submit);
 }
+document.addEventListener("change",async e=>{
+ const status=e.target.closest("[data-status-session]");
+ if(status){const id=status.dataset.statusSession;const value=status.value;status.disabled=true;try{await update("study_sessions",id,{status:value});const row=(cache.study_sessions||[]).find(x=>x.id===id);if(row)row.status=value;toast("Progress updated");}catch(err){toast(err.message||"Could not update progress");await refresh();}finally{status.disabled=false;}}
+});
 document.addEventListener("click",async e=>{
+ const account=e.target.closest("#accountButton");
+ if(account){const menu=$("#accountMenu");menu?.classList.toggle("show");account.setAttribute("aria-expanded",menu?.classList.contains("show")?"true":"false");return;}
+ if(!e.target.closest("#accountMenu")){ $("#accountMenu")?.classList.remove("show");$("#accountButton")?.setAttribute("aria-expanded","false"); }
  const nav=e.target.closest("[data-page]");if(nav){setPage(nav.dataset.page);return}
  const action=e.target.closest("[data-action]")?.dataset.action;
  if(action){if(action==="add-plan")addPlan();else if(action==="add-teaching")addTeaching();else if(action==="add-session")addSession();else if(action==="add-resource")addResource();else if(action==="ask-question")askQuestion();return;}
@@ -179,9 +198,15 @@ $("#authForm").addEventListener("submit",async e=>{
   }else{const {error}=await db.auth.signInWithPassword({email,password});if(error)throw error;}
  }catch(err){setAuthMessage(err.message)}finally{$("#authSubmit").disabled=false}
 });
-$("#signOut").addEventListener("click",async()=>{await db.auth.signOut();user=null;profile=null;showAuth()});
-$("#mobileMenu").addEventListener("click",()=>$(".sidebar").classList.toggle("open"));
+async function signOut(){await db.auth.signOut();user=null;profile=null;showAuth();$("#accountMenu")?.classList.remove("show");}
+$("#signOut").addEventListener("click",signOut);
+$("#mobileSignOut").addEventListener("click",signOut);
+$("#mobileMenu").addEventListener("click",()=>$("#sidebar").classList.contains("open")?closeMobileNav():openMobileNav());
+$("#navBackdrop").addEventListener("click",closeMobileNav);
+document.addEventListener("keydown",e=>{if(e.key==="Escape")closeMobileNav();});
+document.addEventListener("click",e=>{if(window.matchMedia("(max-width: 650px)").matches&&$("#sidebar")?.classList.contains("open")&&!e.target.closest("#sidebar")&&!e.target.closest("#mobileMenu"))closeMobileNav();});
 async function init(){
+  setTheme(currentTheme);
   document.documentElement.classList.add("auth-checking");
   if(!db){document.documentElement.classList.remove("auth-checking");showAuth();setAuthMessage("Add Supabase project URL and anon key to config.js to connect IdeaLab.");return;}
   try{
