@@ -265,3 +265,16 @@ button,a,input,textarea,select{-webkit-tap-highlight-color:transparent}
 .post-menu button:hover{background:rgba(179,79,91,.09)}
 .question-top .question-content{flex:1;min-width:0}
 .chat-message.mine .chat-message-top{align-items:center}
+
+/* v6.5 search layout fix: expand inline without pushing the header off-screen */
+.top-actions{display:flex;align-items:center;gap:10px;min-width:0}
+.global-search{display:none;position:static;transform:none;flex:0 1 240px;width:240px;min-width:0;max-width:38vw;margin:0;padding:9px 12px;border-radius:22px}
+.global-search.show{display:block}
+.search-toggle{flex:0 0 35px;min-width:35px}
+.top-actions.search-open{min-width:0}
+@media(max-width:650px){
+ .top-actions{gap:7px;min-width:0}
+ .global-search.show{flex:1 1 auto;width:auto;min-width:0;max-width:none}
+ .top-actions.search-open .avatar{display:none}
+ .top-actions.search-open .sync-pill{display:none}
+}

@@ -105,7 +105,7 @@ function renderSchedule(){
 
 function renderTeaching(){
  const rows=(cache.presentation_sessions||[]).sort((a,b)=>a.session_date.localeCompare(b.session_date)).map(x=>`<tr><td>${dateStr(x.session_date)}</td><td><strong>${esc(subjectName(x.subject_id))}</strong><br>${esc(x.topic)}<small class="duration-note">${Number(x.duration_one_minutes||30)} minutes</small></td><td><strong>${esc(memberName(x.presenter_one))}</strong></td><td><strong>${esc(subjectName(x.subject_two_id))}</strong><br>${esc(x.topic_two||"Second topic not set")}<small class="duration-note">${Number(x.duration_two_minutes||30)} minutes</small></td><td><strong>${esc(memberName(x.presenter_two))}</strong></td><td><span class="tag">${esc(x.status)}</span></td><td>${isAdmin()?`<button class="small-btn" data-edit-teaching="${x.id}">Edit</button> <button class="small-btn delete" data-delete="presentation_sessions" data-id="${x.id}">Delete</button>`:"—"}</td></tr>`).join("");
- return `${pageIntro("Peer teaching","Two presenters cover different subjects and topics: 30 minutes each, on Monday, Tuesday and Thursday.",isAdmin()?"add-teaching":"","Schedule session")}${table(["Date","Presenter 1 · 30 min","Presenter 1","Presenter 2 · 30 min","Presenter 2","Status",""],rows)}<p class="muted-note">Each presenter teaches a separate subject and topic for 30 minutes. These are collaborative learning sessions, not formal speeches.</p>`;
+ return `${pageIntro("Peer teaching","Two presentation slots cover different subjects and topics: 30 minutes each, on Monday, Tuesday and Thursday. If only one member is active, that member can present both slots.",isAdmin()?"add-teaching":"","Schedule session")}${table(["Date","Presenter 1 · 30 min","Presenter 1","Presenter 2 · 30 min","Presenter 2","Status",""],rows)}<p class="muted-note">Each slot covers a separate subject and topic for 30 minutes. If the group has only one active member, the same person may take both slots. These are collaborative learning sessions, not formal speeches.</p>`;
 }
 function renderTracker(){
  const statusLabel={planned:"Planned",in_progress:"In progress",completed:"Completed"};
@@ -143,13 +143,19 @@ function render(){
  $("#pageContent").innerHTML=(renderers[page]||renderDashboard)();
  const chatScroll=$("#chatMessages");if(chatScroll)chatScroll.scrollTop=chatScroll.scrollHeight;
  $$('[data-page]').forEach(b=>b.classList.toggle('active',b.dataset.page===page));
- const search=$("#globalSearch");if(search){search.value="";search.classList.remove("show");}
+ const search=$("#globalSearch");if(search){search.value="";search.classList.remove("show");search.setAttribute("aria-hidden","true");$(".top-actions")?.classList.remove("search-open");$("#searchToggle")?.setAttribute("aria-expanded","false");$("#searchToggle")?.setAttribute("aria-label","Open search");$("#searchToggle").textContent="⌕";}
  $("#sideName").textContent=profile.full_name;$("#sideRole").textContent=isAdmin()?"OWNER / ADMIN":"MEMBER";$("#sideAvatar").textContent=$("#topAvatar").textContent=initials(profile.full_name);
  $("#todayLabel").textContent=new Date().toLocaleDateString(undefined,{weekday:"long",month:"long",day:"numeric"}).toUpperCase();
  $("#connectionState").textContent="● Connected";
  $("#themeToggle")?.addEventListener("click",()=>setTheme(currentTheme==="dark"?"light":"dark"));
- $("#searchToggle")?.addEventListener("click",()=>{const s=$("#globalSearch");s.classList.toggle("show");if(s.classList.contains("show"))s.focus();else{s.value="";s.dispatchEvent(new Event("input"));}});
- $("#globalSearch")?.addEventListener("input",e=>{const q=e.target.value.trim().toLowerCase();$("#pageContent").querySelectorAll(".table-wrap tbody tr,.list-row,.question,.message,.chat-message,.stat-card").forEach(el=>{el.hidden=!!q&&!el.textContent.toLowerCase().includes(q);});});
+ const searchToggle=$("#searchToggle"), searchInput=$("#globalSearch"), topActions=searchToggle?.closest(".top-actions");
+ const closeSearch=()=>{if(!searchInput||!searchToggle)return;searchInput.classList.remove("show");searchInput.setAttribute("aria-hidden","true");searchInput.value="";topActions?.classList.remove("search-open");searchToggle.setAttribute("aria-expanded","false");searchToggle.setAttribute("aria-label","Open search");searchToggle.textContent="⌕";applyPageSearch("");};
+ if(searchToggle&&searchInput){
+  searchToggle.setAttribute("aria-controls","globalSearch");searchToggle.setAttribute("aria-expanded",String(searchInput.classList.contains("show")));
+  searchToggle.onclick=()=>{const opening=!searchInput.classList.contains("show");if(opening){searchInput.classList.add("show");searchInput.setAttribute("aria-hidden","false");topActions?.classList.add("search-open");searchToggle.setAttribute("aria-expanded","true");searchToggle.setAttribute("aria-label","Close search");searchToggle.textContent="×";requestAnimationFrame(()=>searchInput.focus());}else closeSearch();};
+  searchInput.oninput=e=>applyPageSearch(e.target.value);
+  searchInput.onkeydown=e=>{if(e.key==="Escape"){e.preventDefault();closeSearch();searchToggle.focus();}};
+ }
  $("#chatForm")?.addEventListener("submit",async e=>{e.preventDefault();const form=e.currentTarget;const message=String(new FormData(form).get("message")||"").trim();const button=form.querySelector('button[type="submit"]');if(!message)return;if(button){button.disabled=true;button.textContent="Sending…";}try{await insert("chat_messages",{user_id:user.id,message});form.reset();await refresh();toast("Message sent");}catch(err){toast(err.message||"Message could not be sent");}finally{if(button){button.disabled=false;button.textContent="Send ➤";}}});
 }
 async function refresh(){try{await getData();render()}catch(e){toast(e.message||"Could not load group data")}}
@@ -166,11 +172,10 @@ function addPlan(id){
 function addTeaching(id){
  if(!isAdmin())return toast("Only the owner can assign presenters.");
  const old=(cache.presentation_sessions||[]).find(x=>x.id===id);
- const fields=`<div class="form-grid">${formField("Date","session_date","date")}${formField("First presenter","presenter_one","select",{options:memberOptions()})}${formField("Subject for presenter 1","subject_id","select",{options:subjectOptions()})}${formField("Topic for presenter 1","topic","text",{placeholder:"First subject's topic"})}${formField("Second presenter","presenter_two","select",{options:memberOptions()})}${formField("Subject for presenter 2","subject_two_id","select",{options:subjectOptions()})}${formField("Topic for presenter 2","topic_two","text",{placeholder:"Second subject's topic"})}<p class="muted-note wide">Each presenter gets 30 minutes. Both durations are set automatically.</p>${formField("Status","status","select",{options:[{value:"upcoming",label:"Upcoming"},{value:"completed",label:"Completed"},{value:"cancelled",label:"Cancelled"}]})}</div>`;
+ const fields=`<div class="form-grid">${formField("Date","session_date","date")}${formField("First presenter","presenter_one","select",{options:memberOptions()})}${formField("Subject for presenter 1","subject_id","select",{options:subjectOptions()})}${formField("Topic for presenter 1","topic","text",{placeholder:"First subject's topic"})}${formField("Second presenter","presenter_two","select",{options:memberOptions()})}${formField("Subject for presenter 2","subject_two_id","select",{options:subjectOptions()})}${formField("Topic for presenter 2","topic_two","text",{placeholder:"Second subject's topic"})}<p class="muted-note wide">Each presentation slot gets 30 minutes. If you are the only active member, you may select yourself for both slots. Both durations are set automatically.</p>${formField("Status","status","select",{options:[{value:"upcoming",label:"Upcoming"},{value:"completed",label:"Completed"},{value:"cancelled",label:"Cancelled"}]})}</div>`;
  const save=d=>{
    const required=["session_date","presenter_one","subject_id","topic","presenter_two","subject_two_id","topic_two"];
    for(const key of required){if(!String(d[key]||"").trim())throw new Error("Please complete the date, both presenters, both subjects, and both topics.");}
-   if(d.presenter_one===d.presenter_two)throw new Error("Choose two different presenters.");
    if(d.subject_id===d.subject_two_id)throw new Error("Choose two different subjects for the presenters.");
    const payload={session_date:d.session_date,presenter_one:d.presenter_one,subject_id:d.subject_id,topic:d.topic.trim(),presenter_two:d.presenter_two,subject_two_id:d.subject_two_id,topic_two:d.topic_two.trim(),status:d.status||"upcoming",duration_one_minutes:30,duration_two_minutes:30};
    return old?update("presentation_sessions",id,payload):insert("presentation_sessions",{...payload,created_by:user.id});
