@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" class="auth-checking">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
@@ -11,6 +11,7 @@
   <link rel="stylesheet" href="styles.css">
 </head>
 <body>
+  <div id="bootScreen" class="boot-screen" role="status"><div class="boot-mark">✳</div><strong>IdeaLab</strong><span>Loading your workspace…</span></div>
   <div id="toast" class="toast" role="status"></div>
   <main id="authView" class="auth-wrap">
     <section class="auth-card">
@@ -46,6 +47,7 @@
         <button class="nav-item" data-page="resources"><span>▤</span> Resources</button>
         <button class="nav-item" data-page="discussion"><span>☏</span> Discussion</button>
         <button class="nav-item" data-page="statistics"><span>↗</span> Statistics</button>
+        <button class="nav-item mobile-settings" data-page="settings"><span>⚙</span> Settings</button>
       </nav>
       <div class="sidebar-bottom">
         <div class="user-mini"><div class="avatar" id="sideAvatar">?</div><div><strong id="sideName">Member</strong><small id="sideRole">MEMBER</small></div></div>

@@ -36,7 +36,30 @@ function memberName(id){return (cache.profiles||[]).find(x=>x.id===id)?.full_nam
 function formField(label,name,type="text",opts={}){let req=opts.required===false?"":"required";if(type==="select")return `<label>${label}<select name="${name}" ${req}>${(opts.options||[]).map(o=>`<option value="${esc(o.value)}">${esc(o.label)}</option>`).join("")}</select></label>`;return `<label>${label}<input name="${name}" type="${type}" ${req} ${opts.min?`min="${opts.min}"`:""} ${opts.placeholder?`placeholder="${opts.placeholder}"`:""}></label>`}
 function subjectOptions(){return (cache.subjects||[]).map(s=>({value:s.id,label:s.name}))}
 function memberOptions(){return (cache.profiles||[]).map(s=>({value:s.id,label:s.full_name}))}
-function openModal(title,html,onSubmit){const submitHandler=onSubmit||pendingModalSubmit;pendingModalSubmit=null;$("#modalTitle").textContent=title;$("#modalBody").innerHTML=html;const d=$("#modal");d.showModal();$("#modalBody form")?.addEventListener("submit",async e=>{e.preventDefault();const submitButton=e.currentTarget.querySelector("button[type=submit],button:not([type])");if(submitButton)submitButton.disabled=true;const data=Object.fromEntries(new FormData(e.currentTarget).entries());try{if(typeof submitHandler!=="function")throw new Error("This form is not connected to a save action.");await submitHandler(data);d.close();await refresh();toast("Saved successfully");}catch(err){toast(err.message||"Could not save");}finally{if(submitButton)submitButton.disabled=false;}})}
+function openModal(title,html,onSubmit){
+  $("#modalTitle").textContent=title;
+  $("#modalBody").innerHTML=html;
+  const d=$("#modal");
+  d.showModal();
+  const form=$("#modalBody form");
+  if(!form)return;
+  form.addEventListener("submit",async e=>{
+    e.preventDefault();
+    if(form.dataset.saving==="1")return;
+    form.dataset.saving="1";
+    const submitButton=form.querySelector('button[type="submit"]');
+    if(submitButton){submitButton.disabled=true;submitButton.textContent="Saving…";}
+    const data=Object.fromEntries(new FormData(form).entries());
+    try{
+      if(typeof onSubmit!=="function")throw new Error("This form has no save action. Please reopen it and try again.");
+      await onSubmit(data);
+      d.close();
+      await refresh();
+      toast("Saved successfully");
+    }catch(err){toast(err.message||"Could not save");}
+    finally{form.dataset.saving="0";if(submitButton){submitButton.disabled=false;submitButton.textContent=submitButton.dataset.label||submitButton.textContent.replace("Saving…","Save");}}
+  });
+}
 async function insert(table,data){const {error}=await db.from(table).insert(data);if(error)throw error}
 async function update(table,id,data){const {error}=await db.from(table).update(data).eq("id",id);if(error)throw error}
 async function remove(table,id){const {error}=await db.from(table).delete().eq("id",id);if(error)throw error}
@@ -101,41 +124,41 @@ function render(){
  $("#sideName").textContent=profile.full_name;$("#sideRole").textContent=isAdmin()?"OWNER / ADMIN":"MEMBER";$("#sideAvatar").textContent=$("#topAvatar").textContent=initials(profile.full_name);
  $("#todayLabel").textContent=new Date().toLocaleDateString(undefined,{weekday:"long",month:"long",day:"numeric"}).toUpperCase();
  $("#connectionState").textContent="● Connected";
- $("#chatForm")?.addEventListener("submit",async e=>{e.preventDefault();const message=new FormData(e.currentTarget).get("message").trim();if(message){await insert("chat_messages",{user_id:user.id,message});await refresh();}});
+ $("#chatForm")?.addEventListener("submit",async e=>{e.preventDefault();const form=e.currentTarget;const message=String(new FormData(form).get("message")||"").trim();const button=form.querySelector("button[type=submit],button:not([type])");if(!message)return;if(button){button.disabled=true;button.textContent="Sending…";}try{await insert("chat_messages",{user_id:user.id,message});form.reset();await refresh();toast("Message sent");}catch(err){toast(err.message||"Message could not be sent");}finally{if(button){button.disabled=false;button.textContent="Send message";}}});
 }
 async function refresh(){try{await getData();render()}catch(e){toast(e.message||"Could not load group data")}}
-function modalForm(fields,submitText,callback){return `<form>${fields}<button class="primary">${submitText}</button></form>`}
+function modalForm(fields,submitText,callback){return {html:`<form>${fields}<button class="primary" type="submit" data-label="${submitText}">${submitText}</button></form>`,submit:callback}}
 function addPlan(){
  if(!isAdmin())return toast("Only the owner can edit the study schedule.");
- openModal("Add planned topic",modalForm(`<div class="form-grid">${formField("Date","plan_date","date")}${formField("Subject","subject_id","select",{options:subjectOptions()})}${formField("Topic / concept","topic","text",{placeholder:"e.g. Circular motion"})}${formField("Unit (optional)","unit","text",{required:false})}${formField("Notes (optional)","notes","text",{required:false})}</div>`,"Add to schedule",d=>insert("study_plans",{...d,created_by:user.id,status:"planned"})));
+ const formSpec=modalForm(`<div class="form-grid">${formField("Date","plan_date","date")}${formField("Subject","subject_id","select",{options:subjectOptions()})}${formField("Topic / concept","topic","text",{placeholder:"e.g. Circular motion"})}${formField("Unit (optional)","unit","text",{required:false})}${formField("Notes (optional)","notes","text",{required:false})}</div>`,"Add to schedule",d=>insert("study_plans",{...d,created_by:user.id,status:"planned"}));openModal("Add planned topic",formSpec.html,formSpec.submit);
 }
 function addTeaching(id){
  if(!isAdmin())return toast("Only the owner can assign presenters.");
  const old=(cache.presentation_sessions||[]).find(x=>x.id===id);
  const fields=`<div class="form-grid">${formField("Date","session_date","date")}${formField("Subject","subject_id","select",{options:subjectOptions()})}${formField("Concept to teach","topic")}${formField("First presenter","presenter_one","select",{options:memberOptions()})}${formField("Second presenter","presenter_two","select",{options:memberOptions()})}${formField("Status","status","select",{options:[{value:"upcoming",label:"Upcoming"},{value:"completed",label:"Completed"},{value:"cancelled",label:"Cancelled"}]})}</div>`;
- openModal(old?"Edit teaching session":"Schedule peer teaching",modalForm(fields,"Save session",d=>old?update("presentation_sessions",id,d):insert("presentation_sessions",{...d,created_by:user.id})));
+ const formSpec=modalForm(fields,"Save session",d=>old?update("presentation_sessions",id,d):insert("presentation_sessions",{...d,created_by:user.id}));openModal(old?"Edit teaching session":"Schedule peer teaching",formSpec.html,formSpec.submit);
  if(old){const f=$("#modalBody form");Object.entries(old).forEach(([k,v])=>{if(f.elements[k])f.elements[k].value=v||""})}
 }
 function addSession(id){
  const old=(cache.study_sessions||[]).find(x=>x.id===id);
  if(old&&!canEditOwn(old))return toast("You can only edit your own study entries.");
  const fields=`<div class="form-grid">${formField("Study date","study_date","date")}${formField("Subject","subject_id","select",{options:subjectOptions()})}${formField("Topic studied","topic")}${formField("Duration (minutes)","duration_minutes","number",{min:1})}<label class="wide">Notes (optional)<textarea name="notes" maxlength="2000" placeholder="What did you learn?"></textarea></label></div>`;
- openModal(old?"Edit study session":"Log a study session",modalForm(fields,old?"Save changes":"Save study session",d=>old?update("study_sessions",id,{...d,duration_minutes:Number(d.duration_minutes)}):insert("study_sessions",{...d,user_id:user.id,duration_minutes:Number(d.duration_minutes)})));
+ const formSpec=modalForm(fields,old?"Save changes":"Save study session",d=>old?update("study_sessions",id,{...d,duration_minutes:Number(d.duration_minutes)}):insert("study_sessions",{...d,user_id:user.id,duration_minutes:Number(d.duration_minutes)}));openModal(old?"Edit study session":"Log a study session",formSpec.html,formSpec.submit);
  const f=$("#modalBody form");if(old){Object.entries(old).forEach(([k,v])=>{if(f.elements[k])f.elements[k].value=v??""})}else{$("#modalBody [name=study_date]").value=today()}
 }
 function addResource(){
- openModal("Share a resource",modalForm(`<div class="form-grid">${formField("Title","title")}${formField("Subject","subject_id","select",{required:false,options:[{value:"",label:"General"},...subjectOptions()]})}${formField("Resource URL","url","url",{placeholder:"https://…"})}<label class="wide">Description (optional)<textarea name="description"></textarea></label></div>`,"Share resource",d=>insert("resources",{...d,user_id:user.id,subject_id:d.subject_id||null})));
+ const formSpec=modalForm(`<div class="form-grid">${formField("Title","title")}${formField("Subject","subject_id","select",{required:false,options:[{value:"",label:"General"},...subjectOptions()]})}${formField("Resource URL","url","url",{placeholder:"https://…"})}<label class="wide">Description (optional)<textarea name="description"></textarea></label></div>`,"Share resource",d=>insert("resources",{...d,user_id:user.id,subject_id:d.subject_id||null}));openModal("Share a resource",formSpec.html,formSpec.submit);
 }
 function askQuestion(){
- openModal("Ask an academic question",modalForm(`${formField("Question title","title")}<label>Details<textarea name="body" required></textarea></label>`,"Post question",d=>insert("questions",{...d,user_id:user.id})));
+ const formSpec=modalForm(`${formField("Question title","title")}<label>Details<textarea name="body" required></textarea></label>`,"Post question",d=>insert("questions",{...d,user_id:user.id}));openModal("Ask an academic question",formSpec.html,formSpec.submit);
 }
 function answerQuestion(id){
- openModal("Write an answer",modalForm(`<label>Your explanation<textarea name="body" required></textarea></label>`,"Post answer",d=>insert("answers",{...d,user_id:user.id,question_id:id})));
+ const formSpec=modalForm(`<label>Your explanation<textarea name="body" required></textarea></label>`,"Post answer",d=>insert("answers",{...d,user_id:user.id,question_id:id}));openModal("Write an answer",formSpec.html,formSpec.submit);
 }
 document.addEventListener("click",async e=>{
  const nav=e.target.closest("[data-page]");if(nav){setPage(nav.dataset.page);return}
  const action=e.target.closest("[data-action]")?.dataset.action;
- if(action==="add-plan")addPlan();if(action==="add-teaching")addTeaching();if(action==="add-session")addSession();if(action==="add-resource")addResource();if(action==="ask-question")askQuestion();
+ if(action){if(action==="add-plan")addPlan();else if(action==="add-teaching")addTeaching();else if(action==="add-session")addSession();else if(action==="add-resource")addResource();else if(action==="ask-question")askQuestion();return;}
  const ans=e.target.closest("[data-answer]");if(ans)answerQuestion(ans.dataset.answer);
  const editSession=e.target.closest("[data-edit-session]");if(editSession)addSession(editSession.dataset.editSession);
  const activate=e.target.closest("[data-activate-member]");if(activate&&isAdmin()){try{await update("profiles",activate.dataset.activateMember,{status:"active"});await refresh();toast("Member activated")}catch(err){toast(err.message)}}
@@ -159,13 +182,33 @@ $("#authForm").addEventListener("submit",async e=>{
 $("#signOut").addEventListener("click",async()=>{await db.auth.signOut();user=null;profile=null;showAuth()});
 $("#mobileMenu").addEventListener("click",()=>$(".sidebar").classList.toggle("open"));
 async function init(){
- if(!db){showAuth();$("#authMessage").textContent="Add Supabase project URL and anon key to config.js to connect IdeaLab.";return}
- db.auth.onAuthStateChange(async(_event,session)=>{user=session?.user||null;if(user){try{const {data,error}=await db.from("profiles").select("*").eq("id",user.id).single();if(error)throw error;profile=data;if(profile.status!=="active"){await db.auth.signOut();throw new Error("Your account is awaiting owner approval or has been deactivated.")}showApp();await refresh();setPage("dashboard");}catch(e){showAuth();setAuthMessage(e.message)}}else{profile=null;showAuth()}});
- const {data:{session}}=await db.auth.getSession();if(session){user=session.user;const {data,error}=await db.from("profiles").select("*").eq("id",user.id).single();if(!error&&data?.status==="active"){profile=data;showApp();await refresh();setPage("dashboard")}}
- // Realtime: refresh all visible group data after shared table changes.
- ["profiles","subjects","study_plans","presentation_sessions","study_sessions","resources","announcements","chat_messages","questions","answers"].forEach(t=>{
-  db.channel("idealab-"+t).on("postgres_changes",{event:"*",schema:"public",table:t},()=>{if(user)refresh()}).subscribe();
- });
+  document.documentElement.classList.add("auth-checking");
+  if(!db){document.documentElement.classList.remove("auth-checking");showAuth();setAuthMessage("Add Supabase project URL and anon key to config.js to connect IdeaLab.");return;}
+  try{
+    const {data:{session},error}=await db.auth.getSession();
+    if(error)throw error;
+    if(session?.user){
+      user=session.user;
+      const {data,error:profileError}=await db.from("profiles").select("*").eq("id",user.id).single();
+      if(profileError)throw profileError;
+      if(data?.status!=="active")throw new Error("Your account is awaiting owner approval or has been deactivated.");
+      profile=data;
+      showApp();
+      await refresh();
+      setPage("dashboard");
+    }else{user=null;profile=null;showAuth();}
+  }catch(err){user=null;profile=null;showAuth();setAuthMessage(err.message||"Could not restore your session. Please sign in again.");}
+  finally{document.documentElement.classList.remove("auth-checking");}
+  db.auth.onAuthStateChange((_event,session)=>{
+    if(!session?.user){user=null;profile=null;showAuth();return;}
+    // The initial session is handled above. A new sign-in is loaded here.
+    if(user?.id===session.user.id&&profile)return;
+    user=session.user;
+    (async()=>{try{const {data,error}=await db.from("profiles").select("*").eq("id",user.id).single();if(error)throw error;if(data?.status!=="active")throw new Error("Your account is awaiting owner approval or has been deactivated.");profile=data;showApp();await refresh();setPage("dashboard");}catch(e){await db.auth.signOut();user=null;profile=null;showAuth();setAuthMessage(e.message);}})();
+  });
+  ["profiles","subjects","study_plans","presentation_sessions","study_sessions","resources","announcements","chat_messages","questions","answers"].forEach(t=>{
+    db.channel("idealab-v2-"+t).on("postgres_changes",{event:"*",schema:"public",table:t},()=>{if(user)refresh()}).subscribe();
+  });
 }
 if("serviceWorker" in navigator)window.addEventListener("load",()=>navigator.serviceWorker.register("./sw.js").catch(()=>{}));
 init();
